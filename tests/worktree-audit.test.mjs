@@ -8,7 +8,6 @@ import zlib from "node:zlib";
 
 import { candidates } from "../plugins/pstack/skills/reflect/scripts/find-transcript.mjs";
 
-import { defaultSettings, PSTACK_STATE_DIR } from "../plugins/pstack/pi/config.ts";
 import { audit, classify, defaultTranscriptRoots, duSize, lastChats, pathSpellings, symlinkTargets } from "../plugins/pstack/skills/poteto-mode/scripts/worktree-audit.mjs";
 import { removeDuring } from "./remove-during.mjs";
 
@@ -793,10 +792,10 @@ describe("default transcripts roots", () => {
   test.each([
     ["PI_CODING_AGENT_DIR", "/pi"],
     ["the default agent directory", ""],
-  ])("the Pi roots are where the extension keeps sessions and agent state under %s", (_, piAgentDir) => {
-    const { agentDir } = defaultSettings(() => 0, piAgentDir);
+  ])("the Pi roots hold sessions and agent state under %s", (_, piAgentDir) => {
+    const agentDir = piAgentDir || join(homedir(), ".pi", "agent");
     const roots = defaultTranscriptRoots({ ...noEnv, piAgentDir, home: homedir(), stat: () => ({}) });
-    expect(roots).toEqual(expect.arrayContaining([join(agentDir, "sessions"), join(agentDir, PSTACK_STATE_DIR)]));
+    expect(roots).toEqual(expect.arrayContaining([join(agentDir, "sessions"), join(agentDir, "pstack")]));
   });
 });
 

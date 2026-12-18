@@ -17,7 +17,6 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deriveSkill, loadLeadLines, loadModels } from "../tools/generate.mjs";
-import { RUNTIMES } from "../tools/runtimes.mjs";
 import {
   applySubstitutions,
   changedLines,
@@ -1656,18 +1655,14 @@ describe("sync CLI", () => {
     const newSha = commit(newText);
 
     const port = join(root, "port");
-    for (const file of ["sync.mjs", "generate.mjs", "plugin.mjs", "runtimes.mjs", "harnesses", "validate-skills.mjs", "substitutions.json"]) {
+    for (const file of ["sync.mjs", "generate.mjs", "plugin.mjs", "validate-skills.mjs", "substitutions.json"]) {
       cpSync(join(import.meta.dir, "../tools", file), join(port, "tools", file), { recursive: true });
     }
-    cpSync(join(import.meta.dir, "../installer/lib/harnesses.mjs"), join(port, "installer/lib/harnesses.mjs"));
-    symlinkSync(join(import.meta.dir, "../node_modules"), join(port, "node_modules"));
+    // A junction, since Windows lets any user make one; other systems ignore the type.
+    symlinkSync(join(import.meta.dir, "../node_modules"), join(port, "node_modules"), "junction");
     cpSync(join(import.meta.dir, "../plugins/pstack/models.json"), join(port, "plugins/pstack/models.json"));
     mkdirSync(join(port, "plugins/pstack/skills"));
     writeFileSync(join(port, "plugins/pstack/skills/s.md"), localText);
-    for (const runtime of RUNTIMES) {
-      mkdirSync(join(port, runtime.tools, ".."), { recursive: true });
-      writeFileSync(join(port, runtime.tools), `${runtime.notesHeader}\n|-------|----------|\n`);
-    }
     for (const { skill } of JSON.parse(readFileSync(join(port, "plugins/pstack/models.json"), "utf8")).roles) {
       mkdirSync(join(port, "plugins/pstack/skills", skill), { recursive: true });
       writeFileSync(join(port, "plugins/pstack/skills", skill, "SKILL.md"), "");
@@ -1855,10 +1850,7 @@ describe("sync CLI", () => {
       "\nforked (upstream untouched): 1\n     1 policy plugins/pstack/skills/s.md\n     1 total changed lines\n",
     );
     expect(result.stderr).not.toContain("tools/forks.json");
-    const portOnly = [
-      ...roleSkills.map((skill) => `${skill}/SKILL.md`),
-      ...RUNTIMES.map((runtime) => runtime.tools.replace("plugins/pstack/skills/", "")),
-    ];
+    const portOnly = roleSkills.map((skill) => `${skill}/SKILL.md`);
     expect(result.stdout).toContain(`\nport-only: ${portOnly.length} files\n`);
     for (const rel of portOnly) expect(result.stdout).toContain(`\n  plugins/pstack/skills/${rel}\n`);
   });

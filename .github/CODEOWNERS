@@ -2,6 +2,5 @@
 # ruleset does not require code-owner review, so this does not block a merge.
 /.github/ @michael-denyer
 /SECURITY.md @michael-denyer
-/installer/ @michael-denyer
 /tools/forks.json @michael-denyer
 /tools/release.mjs @michael-denyer

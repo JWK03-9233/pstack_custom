@@ -7,8 +7,8 @@
     "name": "Michael Denyer",
     "url": "https://github.com/michael-denyer"
   },
-  "homepage": "https://github.com/michael-denyer/pstack-claude",
-  "repository": "https://github.com/michael-denyer/pstack-claude",
+  "homepage": "https://github.com/JWK03-9233/pstack_custom",
+  "repository": "https://github.com/JWK03-9233/pstack_custom",
   "license": "MIT",
   "keywords": [
     "pstack",
@@ -22,11 +22,6 @@
     "skills",
     "tdd",
     "code-review",
-    "parallel-agents",
-    "codex",
-    "opencode",
-    "vibe",
-    "gemini-cli",
-    "prime-agent"
+    "parallel-agents"
   ]
 }

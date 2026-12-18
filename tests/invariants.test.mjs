@@ -56,11 +56,6 @@ describe("static plugin invariants", () => {
     expect(() => check(root)).toThrow("plugins/pstack/commands/ exists");
   });
 
-  test("a root plugin.json fails", () => {
-    const root = plugin((r) => writeFileSync(join(r, "plugin.json"), "{}\n"));
-    expect(() => check(root)).toThrow("plugins/pstack/plugin.json exists");
-  });
-
   test("an agents list in the Claude plugin manifest fails", () => {
     const root = plugin((r) => {
       mkdirSync(join(r, ".claude-plugin"), { recursive: true });

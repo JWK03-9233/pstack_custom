@@ -12,99 +12,6 @@ const skillsDir = fileURLToPath(new URL("../plugins/pstack/skills", import.meta.
 
 const rules = [
   {
-    source: "#331 Codex session effort with an explicit model",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase: "pass the final level as `reasoning_effort`",
-  },
-  {
-    source: "#545 Codex passes model and reasoning_effort only when the schema has each",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase: "check the exposed schema before resolving either, and pass each only when the schema has it.",
-  },
-  {
-    source: "#545 Codex without reasoning_effort skips effort resolution",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase: "Without `reasoning_effort`, skip the effort steps below and say that the dispatch set no level",
-  },
-  {
-    source: "#545 Codex without model claims no distinct model",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase: "so say so instead of claiming a distinct model.",
-  },
-  {
-    source: "#331 unknown Codex session effort",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase: "Do not substitute an omitted `reasoning_effort` for the missing starting level.",
-  },
-  {
-    source: "#331 resolve active Codex effort before dispatch",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase: "run `node <poteto-mode-dir>/scripts/codex-session-effort.mjs` before dispatching",
-  },
-  {
-    source: "#548 Arena Phase C needs known different families",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase:
-      "Run Phase C only when the effective judge and provisional winner are known to be different families.",
-  },
-  {
-    source: "#548 Arena skips cross-family check then continues Phase D",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase:
-      "If the judge's family is unknown or repeats the winner's family, report the skipped cross-family check and continue with Phase D scoring.",
-  },
-  {
-    source: "#665 a Codex scheduled task under admin-required approvals wakes only a step that needs none",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase: "so it is a wake-up only when none of the step's commands would wait for an approval.",
-  },
-  {
-    source: "#665 the Codex CLI and IDE extension count no wake-up the docs don't show",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase:
-      "the docs don't say that one can return to a Codex CLI or IDE extension session, so count that session as unable to wake itself after the turn ends.",
-  },
-  {
-    source: "#658 a Codex prompt for unattended work gets Autonomous run's wake-up check, with or without /loop",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase:
-      "When a prompt asks for unattended work, as the [overnight recipe](../../poteto-help/references/recipes.md#away-and-back) does, apply step 2 of [Autonomous run](../playbooks/autonomous-run.md) whichever playbook or skill runs it, whether or not the prompt still contains `/loop`.",
-  },
-  {
-    source: "#735 the Codex loop row points at the unattended-work rule at the top of the file",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase:
-      "A prompt that asks for unattended work, with or without `/loop`, gets the wake-up check at the [top of this file](#codex-tool-mapping-for-pstack).",
-  },
-  {
-    source: "#658 a Codex agent handing out a prompt for unattended work says where it can wake, or that none can",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase:
-      "When you hand such a prompt to the user, say which of the Codex clients in [Wake-up verdicts](#wake-up-verdicts) can wake it after the turn ends, or that none can.",
-  },
-  {
-    source: "#658 an interactive Codex CLI session keeps unattended work going with an active goal",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase:
-      "In an interactive Codex CLI session, that wake-up is an active goal. Create one with `create_goal` for the exit condition, and mark it `complete` with `update_goal` once the condition holds.",
-  },
-  {
-    source: "#658 a Codex goal turn waits with commands that need no approval",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase: "The next turn starts as soon as one ends, so wait on CI or a reviewer inside a turn, with commands that run without an approval.",
-  },
-  {
-    source: "#658 a Codex session with no active goal stays unable to wake itself",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase: "If `create_goal` fails or no goal is active, count the session as unable to wake itself.",
-  },
-  {
-    source: "#658 a Codex goal arms no tick that must schedule its own wake-up",
-    file: "poteto-mode/references/codex-tools.md",
-    phrase:
-      "A goal schedules no wake-up time, so it does not arm a tick that must schedule its own wake-up, such as the audit tick in [Autopilot full](../playbooks/autopilot-full.md). For such a tick, count the session as unable to wake itself after the turn ends.",
-  },
-  {
     source: "#71 callable driver policy",
     file: "poteto-mode/SKILL.md",
     phrase: "fall back to `run` when the repo has none",
@@ -305,6 +212,11 @@ const rules = [
     source: "#567 item 3 a second stop on a ruled shape asks for the class rule",
     file: "figure-it-out/SKILL.md",
     phrase: "ask once for the class rule and a control that proves membership",
+  },
+  {
+    source: "#496 reflect copies an edited skill to a folder Claude Code loads",
+    file: "reflect/SKILL.md",
+    phrase: "show its destination, `.claude/skills/<skill>/` or",
   },
   {
     source: "#568 item 4 log.sh is not called through a command string in a variable",
@@ -545,38 +457,4 @@ describe("port-local skill rules", () => {
       expect(readFileSync(join(skillsDir, file), "utf8")).toContain(phrase);
     });
   }
-
-  test("#548 the Codex spawn schema check comes before the session effort lookup", () => {
-    const text = readFileSync(join(skillsDir, "poteto-mode/references/codex-tools.md"), "utf8");
-    const gate = text.indexOf("check the exposed schema before resolving either");
-    const lookup = text.indexOf("- For `session`, run `node <poteto-mode-dir>/scripts/codex-session-effort.mjs`");
-    expect(gate).toBeGreaterThan(-1);
-    expect(lookup).toBeGreaterThan(gate);
-  });
-
-  test("#735 the Codex unattended-work wake-up rule and its hand-off sentence come before the first section, and the loop row points at them", () => {
-    const text = readFileSync(join(skillsDir, "poteto-mode/references/codex-tools.md"), "utf8");
-    const rule = text.indexOf("When a prompt asks for unattended work");
-    const handOff = text.indexOf("When you hand such a prompt to the user");
-    const firstSection = text.indexOf("\n## ");
-    expect(rule).toBeGreaterThan(-1);
-    expect(handOff).toBeGreaterThan(-1);
-    expect(firstSection).toBeGreaterThan(rule);
-    expect(firstSection).toBeGreaterThan(handOff);
-    const loopRow = text.split("\n").find((line) => line.startsWith("| `loop`"));
-    expect(loopRow).toContain("gets the wake-up check at the [top of this file](#codex-tool-mapping-for-pstack).");
-  });
-
-  test("#658 the Codex goal sentences sit in the loop row, after the step that points at Wake-up verdicts", () => {
-    const text = readFileSync(join(skillsDir, "poteto-mode/references/codex-tools.md"), "utf8");
-    const loopRow = text.split("\n").find((line) => line.startsWith("| `loop`"));
-    const verdicts = loopRow.indexOf("schedule the wake-up in this chat.");
-    const goal = loopRow.indexOf("that wake-up is an active goal.");
-    const tick = loopRow.indexOf("For such a tick, count the session as unable to wake itself after the turn ends.");
-    expect(verdicts).toBeGreaterThan(-1);
-    expect(goal).toBeGreaterThan(verdicts);
-    expect(tick).toBeGreaterThan(goal);
-    expect(loopRow).toContain("so wait on CI or a reviewer inside a turn, with commands that run without an approval.");
-    expect(loopRow).toContain("If `create_goal` fails or no goal is active, count the session as unable to wake itself.");
-  });
 });

@@ -4,7 +4,6 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -20,9 +19,7 @@ import {
   plan,
   problems,
   publicSkills,
-  resolveModels,
 } from "../tools/generate.mjs";
-import { codexModelNamesSection } from "../tools/runtimes.mjs";
 import { validateProsePaths, validateSkillsTree, walk } from "../tools/validate-skills.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -329,16 +326,6 @@ describe("shared Agent Skills tree", () => {
     }
   });
 
-  test("every vendored subagent definition has a skill that tells Codex to read it", () => {
-    const prose = walk(skillsDir)
-      .filter((file) => file.endsWith(".md"))
-      .map((file) => readFileSync(file, "utf8"))
-      .join("\n");
-    const vendored = PORTABLE_ASSETS.map(({ target }) => target).filter((target) => target.includes("/agents/"));
-    expect(vendored.length).toBeGreaterThan(0);
-    expect(vendored.filter((target) => !prose.includes(target))).toEqual([]);
-  });
-
   test("every required portable asset lives inside the skills tree", () => {
     for (const file of requiredPortableFiles) {
       expect(existsSync(join(skillsDir, file))).toBe(true);
@@ -350,35 +337,6 @@ describe("shared Agent Skills tree", () => {
     for (const { source, target } of PORTABLE_ASSETS) {
       expect(files[`plugins/pstack/skills/${target}`]).toBe(readFileSync(join(repoRoot, source), "utf8"));
       expect(ownedDirs).toContain(`plugins/pstack/skills/${dirname(target)}`);
-    }
-  });
-
-  test("the plan writes Codex no-implicit-invocation metadata for every principle leaf and no other skill", () => {
-    const { files } = plan(repoRoot);
-    const skills = agentSkills(skillsDir);
-    expect(skills.filter(({ name }) => name.startsWith("principle-")).length).toBeGreaterThan(0);
-    // Hidden from Codex's skill list, so the Codex mapping must give the path instead.
-    const codexTools = readFileSync(join(skillsDir, "poteto-mode/references/codex-tools.md"), "utf8");
-    expect(codexTools).toContain("`<poteto-mode-dir>/../principle-<title>/SKILL.md`");
-    // Every other skill that names a leaf carries the Codex preamble, so its reader reaches that row.
-    const preamble = "On Codex, read the [platform mapping](../poteto-mode/references/codex-tools.md)";
-    const unreached = skills
-      .map(({ name }) => name)
-      .filter((name) => !name.startsWith("principle-") && name !== "poteto-mode")
-      .filter((name) =>
-        readdirSync(join(skillsDir, name), { recursive: true })
-          .filter((file) => file.endsWith(".md"))
-          .some((file) => /principle skill|\*\*principle-/.test(readFileSync(join(skillsDir, name, file), "utf8"))),
-      )
-      .filter((name) => !readFileSync(join(skillsDir, name, "SKILL.md"), "utf8").includes(preamble));
-    expect(unreached).toEqual([]);
-    for (const { name } of skills) {
-      const metadata = files[`plugins/pstack/skills/${name}/agents/openai.yaml`];
-      if (name.startsWith("principle-")) {
-        expect(Bun.YAML.parse(metadata).policy.allow_implicit_invocation).toBe(false);
-      } else {
-        expect(metadata).toBeUndefined();
-      }
     }
   });
 
@@ -395,7 +353,7 @@ describe("shared Agent Skills tree", () => {
       const poteto = join(installed, "poteto-mode");
       for (const file of [
         join(poteto, "SKILL.md"),
-        join(poteto, "references", "codex-tools.md"),
+        join(poteto, "references", "merge-safety.md"),
         join(poteto, "..", "principle-model-the-domain", "SKILL.md"),
       ]) {
         expect(readFileSync(file, "utf8").length).toBeGreaterThan(0);
@@ -439,38 +397,6 @@ describe("agentSkills reads frontmatter as YAML", () => {
   test("user-invocable: false with a trailing space reads as not user-invocable", () => {
     expect(readSkill("spaced", "---\nname: spaced\ndescription: d\nuser-invocable: false \n---\n").userInvocable).toBe(
       false,
-    );
-  });
-});
-
-describe("Codex model names", () => {
-  test("names a worker and a strongest Codex model for the roles that default to each on Claude", () => {
-    const raw = JSON.parse(readFileSync(join(repoRoot, "plugins/pstack/models.json"), "utf8"));
-    const oneOff = raw.roles.map((r) => (r.role === "swarm workers" ? { ...r, models: ["haiku"] } : r));    const section = codexModelNamesSection(resolveModels({ ...raw, roles: oneOff }));
-    const lineWith = (text) => section.split("\n").find((line) => line.includes(text));
-    const strongestLine = lineWith("strongest Claude model");
-    const workerLine = lineWith("Claude worker model");
-
-    expect(workerLine).not.toContain("swarm workers");
-
-    expect(strongestLine).toContain(`\`${raw.codex.strongest}\``);
-    expect(strongestLine).toContain("`strongest judgment`");
-    expect(workerLine).toContain(`\`${raw.codex.worker}\``);
-    expect(workerLine).toContain("`feature, refactoring`");
-    for (const role of ["bug-fix", "perf-issue", "hillclimb", "judgment and prose"]) {
-      expect(workerLine).not.toContain(`\`${role}\``);
-      expect(strongestLine).not.toContain(`\`${role}\``);
-    }
-    for (const family of raw.available) expect(section).not.toContain(`\`${family}\``);
-  });
-
-  test("diverse-model panels fall back to varied effort when the spawn schema has no model field", () => {
-    const raw = JSON.parse(readFileSync(join(repoRoot, "plugins/pstack/models.json"), "utf8"));
-    const panelLine = codexModelNamesSection(resolveModels(raw))
-      .split("\n")
-      .find((line) => line.startsWith("- Diverse-model panels"));
-    expect(panelLine).toContain(
-      "or `spawn_agent` exposes no `model` field, vary reasoning effort where the schema has `reasoning_effort`",
     );
   });
 });

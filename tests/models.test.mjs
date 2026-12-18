@@ -1,5 +1,5 @@
-// models.json is the model policy every stamped Models section, the override
-// sheet, and the Codex mapping derive from. parseModels checks its shape when
+// models.json is the model policy every stamped Models section and the override
+// sheet derive from. parseModels checks its shape when
 // the generator loads it, and a role label is the runtime join key between the
 // override sheet the user writes and the prose that tells the agent which role
 // to look up.
@@ -9,8 +9,6 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { loadModels, parseModels, regions } from "../tools/generate.mjs";
-import { code } from "../tools/plugin.mjs";
-import { RUNTIMES } from "../tools/runtimes.mjs";
 import { markdownFiles } from "../tools/validate-skills.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -19,14 +17,6 @@ const raw = JSON.parse(readFileSync(join(repoRoot, "plugins/pstack/models.json")
 const models = loadModels();
 
 describe("committed models.json", () => {
-  test("the pi block gives every available alias a model on each supported Pi provider", () => {
-    expect(raw.pi.fallback).toBe("anthropic");
-    expect(Object.keys(raw.pi.models).sort()).toEqual(["anthropic", "minimax", "minimax-cn", "openai", "openai-codex"]);
-    for (const table of Object.values(raw.pi.models)) {
-      expect(Object.keys(table).sort()).toEqual([...models.available].sort());
-    }
-  });
-
   test("available models are the names the Claude Code Agent tool accepts", () => {
     // The Agent tool's `model` parameter is an enum of family names; a full ID
     // such as claude-opus-5-5 is rejected before the subagent starts.
@@ -74,14 +64,13 @@ describe("parseModels", () => {
 
   test("a missing top-level key throws naming it", () => {
     expect(parse((p) => delete p.efforts)).toThrow('models.json: "efforts" must be a list');
-    expect(parse((p) => delete p.codex)).toThrow('models.json: "codex" must be an object');
+    expect(parse((p) => delete p.tiers)).toThrow('models.json: "tiers" must be an object');
   });
 
   test.each(["default", "strongest", "worker", "panel"])("a missing %s tier throws naming it, since a stamped region renders from it", (tier) => {
     expect(
       parse((p) => {
         delete p.tiers[tier];
-        delete p.codex[tier];
         p.roles = p.roles.filter((r) => r.models !== tier);
       }),
     ).toThrow(`models.json: tiers has no "${tier}"`);
@@ -129,7 +118,6 @@ describe("parseModels", () => {
   test("a duplicate slug in available or in a panel throws naming it", () => {
     expect(parse((p) => p.available.push("opus"))).toThrow('models.json: available lists "opus" twice');
     expect(parse((p) => (p.tiers.panel = ["opus", "opus"]))).toThrow('models.json: tier "panel" lists "opus" twice');
-    expect(parse((p) => (p.codex.panel = ["a", "a"]))).toThrow('models.json: codex "panel" lists "a" twice');
   });
 
   test("an effort level Claude Code does not accept, or a repeated one, throws naming it", () => {
@@ -143,39 +131,6 @@ describe("parseModels", () => {
     expect(parse((p) => (p.defaultEffort = "hgih"))).toThrow(
       'models.json: defaultEffort "hgih" is not an effort level or "session"',
     );
-  });
-
-  test("each pi provider table must map exactly the available aliases to that provider's models", () => {
-    expect(parse((p) => delete p.pi)).toThrow('models.json: "pi" must be an object');
-    expect(parse((p) => delete p.pi.models)).toThrow('models.json: pi needs a "models" object');
-    expect(parse((p) => (p.pi.extra = 1))).toThrow('models.json: pi names "extra"; its keys are "fallback", "models" and "minimaxFlagship"');
-    expect(parse((p) => (p.pi.minimaxFlagship = "minimax/model"))).toThrow("models.json: pi.minimaxFlagship must be a bare MiniMax model ID");
-    expect(parse((p) => (p.pi.fallback = "google"))).toThrow('models.json: pi.fallback "google" is not a provider in pi.models');
-    expect(parse((p) => (p.pi.models.openai = "openai/gpt"))).toThrow("models.json: pi.models.openai must be an object");
-    expect(parse((p) => delete p.pi.models["openai-codex"].haiku)).toThrow(
-      'models.json: pi.models.openai-codex has no Pi model for "haiku"',
-    );
-    expect(parse((p) => (p.pi.models.anthropic.gpt = "anthropic/gpt"))).toThrow(
-      'models.json: pi.models.anthropic names "gpt", which is not in available',
-    );
-    expect(parse((p) => (p.pi.models.anthropic.opus = "claude-opus"))).toThrow(
-      'models.json: pi.models.anthropic "opus" is "claude-opus", not a anthropic/<id>',
-    );
-    expect(parse((p) => (p.pi.models.anthropic.opus = "openai-codex/gpt-6-sol"))).toThrow(
-      'models.json: pi.models.anthropic "opus" is "openai-codex/gpt-6-sol", not a anthropic/<id>',
-    );
-  });
-
-  test("a codex block that misses or adds a tier throws naming the tier", () => {
-    expect(parse((p) => delete p.codex.strongest)).toThrow('models.json: codex has no example for tier "strongest"');
-    expect(parse((p) => (p.codex.fastest = "gpt"))).toThrow('models.json: codex names "fastest", which is not a tier');
-  });
-
-  test("a muse block that misses or adds a tier throws naming the tier", () => {
-    expect(parse((p) => delete p.muse)).toThrow('models.json: "muse" must be an object');
-    expect(parse((p) => delete p.muse.worker)).toThrow('models.json: muse has no example for tier "worker"');
-    expect(parse((p) => (p.muse.fastest = "muse-spark"))).toThrow('models.json: muse names "fastest", which is not a tier');
-    expect(parse((p) => (p.muse.panel = ["a", "a"]))).toThrow('models.json: muse "panel" lists "a" twice');
   });
 });
 
@@ -203,26 +158,4 @@ describe("role labels reach the prose", () => {
       expect(normalize(skillProse(role.skill))).toContain(needle);
     });
   }
-});
-
-test("each runtime mapping names exactly the skills with a panel role as its diverse-model panels", () => {
-  const panelSkills = [...new Set(models.roles.filter((r) => r.tier === "panel").map((r) => r.skill))].sort();
-  const lists = markdownFiles(join(skillsDir, "poteto-mode/references")).flatMap((file) =>
-    [...readFileSync(file, "utf8").matchAll(/Diverse-model panels \(([^)]*)\)/g)].map((m) => ({
-      file: relative(repoRoot, file),
-      skills: [...m[1].matchAll(/`([^`]+)`/g)].map((s) => s[1]).sort(),
-    })),
-  );
-  expect(lists.length).toBeGreaterThan(0);
-  for (const list of lists) expect(list).toEqual({ ...list, skills: panelSkills });
-});
-
-test("moving a skill's roles off the panel tier drops it from every runtime's panel list", () => {
-  const skill = models.roles.find((r) => r.tier === "panel").skill;
-  const moved = { ...models, roles: models.roles.map((r) => (r.skill === skill ? { ...r, tier: "default" } : r)) };
-  const panelLists = (m) => RUNTIMES.map((runtime) => runtime.modelNames(m).match(/Diverse-model panels \(([^)]*)\)/)?.[1]).filter(Boolean);
-  const before = panelLists(models);
-  expect(before.length).toBeGreaterThan(0);
-  for (const list of before) expect(list).toContain(code(skill));
-  for (const list of panelLists(moved)) expect(list).not.toContain(code(skill));
 });

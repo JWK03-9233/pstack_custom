@@ -26,7 +26,6 @@ import {
   changes,
   deriveSkill,
   loadLeadLines,
-  noteSkills,
   effortSection,
   OWNED_DIRS,
   plan,
@@ -44,14 +43,11 @@ import {
   strayModelSlugs,
   tableRows,
 } from "../tools/generate.mjs";
-import { piModelNamesSection, RUNTIMES } from "../tools/runtimes.mjs";
 import { walk } from "../tools/validate-skills.mjs";
 
 const repoRoot = fileURLToPath(new URL("..", import.meta.url));
 const models = loadModels();
 const leads = loadLeadLines();
-const [codex, pi, copilot] = RUNTIMES;
-
 const lines = (text) => text.split("\n");
 const spanned = (locate, doc) => {
   const span = locate(doc);
@@ -139,71 +135,20 @@ describe("regions", () => {
     expect(applyRegions("plugins/pstack/skills/other/SKILL.md", text, models)).toBe(text);
   });
 
-  test("a generated runtime sentence needs its own anchor", () => {
-    const file = "plugins/pstack/skills/setup-pstack/references/runtimes.md";
-    const text = readFileSync(join(repoRoot, file), "utf8")
-      .replace(/The `session hook` line applies to [^.]+\./, "Only Claude Code supports the `session hook` line.");
-    expect(() => applyRegions(file, text, models)).toThrow(/no anchor for the session hook runtime list/);
-  });
-
-  test("regenerating a runtime sentence keeps the prose that follows it", () => {
-    const file = "plugins/pstack/skills/setup-pstack/references/runtimes.md";
-    const text = readFileSync(join(repoRoot, file), "utf8")
-      .replace(/The `session hook` line applies to [^.]+\./, "The `session hook` line applies to the Claude Code plugins and to the pstack Pi extension. Ask before changing the sheet.");
-    const stamped = applyRegions(file, text, models);
-    expect(stamped).toContain("Vibe plugins and to the pstack Pi extension. Ask before changing the sheet.");
-  });
-
-  test("regenerating the README runtime list preserves following sentences", () => {
-    const file = "README.md";
-    const source = readFileSync(join(repoRoot, file), "utf8");
-    const text = source.replace(
-      /^(pstack provides automatic routing on ).+?(?= The runtimes deliver)/m,
-      "$1Claude Code and OpenCode 2.5. Consult its mapping before enabling the hook.",
-    );
-    expect(text).not.toBe(source);
-    const stamped = applyRegions(file, text, models);
-    expect(stamped).toContain("and Vibe. Consult its mapping before enabling the hook. The runtimes deliver");
-  });
-
-  test("setup-pstack override sheet scopes PSTACK_SESSION_HOOK=off to the runtimes that honor it", () => {
+  test("setup-pstack's override sheet says what turns the session hook off", () => {
     const file = "plugins/pstack/skills/setup-pstack/SKILL.md";
     const stamped = applyRegions(file, readFileSync(join(repoRoot, file), "utf8"), models);
     const sheet = spanned(fenceUnder("Write the override sheet", "markdown"), lines(stamped))?.join("\n") ?? "";
-    expect(sheet).not.toContain("leaves it on unless the environment sets `PSTACK_SESSION_HOOK=off`");
-    expect(sheet).toContain("`session hook: off` stops the supported runtime's pstack routing hook from injecting the poteto-mode mandate; any other value, or no line, leaves it on.");
-    expect(sheet).toContain("Setting `PSTACK_SESSION_HOOK=off` in the environment also keeps the hook off on Claude Code, and on Codex, GitHub Copilot, Muse, Antigravity, and Vibe when the runtime passes the variable to its hooks;");
-    expect(sheet).toContain("MiniMax Code passes its hooks a fixed set of variables, and the Pi, OMP, and OpenCode 2 plugins read only the sheet.");
+    expect(sheet).toContain("`session hook: off` stops pstack's SessionStart hook from injecting the poteto-mode mandate; any other value, or no line, leaves it on.");
+    expect(sheet).toContain("Setting `PSTACK_SESSION_HOOK=off` in the environment also keeps the hook off.");
   });
 
-  test("setup-pstack steps 4 and 8 scope the PSTACK_SESSION_HOOK claim to the runtimes that honor it", () => {
+  test("setup-pstack steps 4 and 8 say that PSTACK_SESSION_HOOK=off wins over the sheet", () => {
     const text = readFileSync(join(repoRoot, "plugins/pstack/skills/setup-pstack/SKILL.md"), "utf8");
     const step8 = text.slice(text.indexOf("### 8. Confirm"), text.indexOf("### 9."));
-    expect(step8).not.toContain("When `PSTACK_SESSION_HOOK` is `off` in the environment, say");
-    expect(step8).toContain("on Claude Code, or on Codex, GitHub Copilot, Muse, Antigravity, or Vibe when the runtime passes the variable to its hooks, say that it keeps the hook off over the sheet.");
-    expect(step8).toContain("MiniMax Code passes its hooks a fixed set of variables, and the Pi, OMP, and OpenCode 2 plugins read only the sheet, so do not report it there.");
-    expect(text).not.toContain("An environment that sets `PSTACK_SESSION_HOOK=off` keeps the hook off whatever the sheet says.");
-    expect(text).toContain("On Claude Code, and on Codex, GitHub Copilot, Muse, Antigravity, and Vibe when the runtime passes the variable to its hooks, an environment that sets `PSTACK_SESSION_HOOK=off` keeps the hook off whatever the sheet says.");
-  });
-});
-
-describe("runtime model names", () => {
-  test("each runtime's mapping file owns a stamped Model names section (and Wake-up verdicts when opted in)", () => {
-    for (const runtime of RUNTIMES) {
-      const expected = runtime.stampWakeUp ? ["Model names section", "Wake-up verdicts subsection"] : ["Model names section"];
-      expect(regions(models).filter((r) => r.file === runtime.tools).map((r) => r.name)).toEqual(expected);
-    }
-  });
-
-  test("the Pi section tables every alias per provider, names the fallback, and names the sheet override", () => {
-    const tables = { ...models.pi.models, marker: { opus: "marker/o", fable: "marker/f", sonnet: "marker/s", haiku: "marker/h" } };
-    const text = piModelNamesSection({ ...models, pi: { fallback: "marker", models: tables } });
-    expect(text).toContain(`| Alias | ${Object.keys(tables).map((p) => `\`${p}\``).join(" | ")} |`);
-    for (const alias of models.available) {
-      expect(text).toContain(`| \`${alias}\` | ${Object.values(tables).map((t) => `\`${t[alias]}\``).join(" | ")} |`);
-    }
-    expect(text).toContain("Other providers use the `marker` column.");
-    expect(text).toContain("`pi models: ");
+    expect(step8).toContain("When `PSTACK_SESSION_HOOK` is `off` in the environment, say that it keeps the hook off over the sheet.");
+    const step4 = text.slice(text.indexOf("### 4. "), text.indexOf("### 5."));
+    expect(step4).toContain("An environment that sets `PSTACK_SESSION_HOOK=off` keeps the hook off whatever the sheet says.");
   });
 });
 
@@ -481,16 +426,15 @@ describe("deriveSkill", () => {
   test("appends the Reasoning effort section after the Models section", () => {
     const out = deriveSkill("plugins/pstack/skills/swarm/SKILL.md", front("disable-model-invocation: true\n"), models, leads);
     expect(out.indexOf("## Models")).toBeLessThan(out.indexOf("## Reasoning effort"));
-    expect(out).toContain("`effort` on the Claude Code `Agent` call");
+    expect(out).toContain("`effort` on the `Agent` call");
   });
 
   test("stamps a file's lead line in its own paragraph under the first heading", () => {
-    for (const file of ["plugins/pstack/skills/teach/SKILL.md", "plugins/pstack/skills/poteto-mode/playbooks/refactoring.md"]) {
-      const text = "---\nname: teach\ndescription: d\n---\n\n# Title\n\nbody\n";
-      const out = deriveSkill(file, text, models, leads);
-      expect(out).toBe(text.replace("# Title\n\n", `# Title\n\n${leads.get(file).join("\n\n")}\n\n`));
-      expect(deriveSkill(file, out, models, leads)).toBe(out);
-    }
+    const file = "plugins/pstack/skills/poteto-mode/playbooks/refactoring.md";
+    const text = "# Title\n\nbody\n";
+    const out = deriveSkill(file, text, models, leads);
+    expect(out).toBe(text.replace("# Title\n\n", `# Title\n\n${leads.get(file).join("\n\n")}\n\n`));
+    expect(deriveSkill(file, out, models, leads)).toBe(out);
   });
 
   test("a file the generator does not own passes through", () => {
@@ -526,56 +470,6 @@ describe("lead lines", () => {
     for (const text of ["# X\n\nA.\n", "# X\n\nA."]) expect(stampLeadLine(text, "A.")).toBe(text);
   });
 
-  test("Codex, Copilot, Muse, Antigravity, OpenCode, Vibe, and Freehand stamp noted skill preambles; the other runtimes, including DSH, stamp none", () => {
-    expect(RUNTIMES.map((r) => r.name)).toEqual(["Codex", "Pi", "GitHub Copilot", "Muse", "MiniMax Code", "Antigravity", "OMP", "Kimi Code CLI", "Grok Build", "DeepSeek Harness", "OpenCode 2", "Vibe", "Freehand"]);
-    expect(codex.preamble).toBe(
-      "On Codex, read the [platform mapping](../poteto-mode/references/codex-tools.md), including its per-skill notes, before following this skill.",
-    );
-    expect(copilot.preamble).toBe(
-      "On GitHub Copilot, read the [platform mapping](../poteto-mode/references/copilot-tools.md), including its per-skill notes, before following this skill.",
-    );
-    expect(RUNTIMES.find((r) => r.name === "Muse").preamble).toBe(
-      "On Muse, read the [platform mapping](../poteto-mode/references/muse-tools.md), including its per-skill notes, before following this skill.",
-    );
-    expect(RUNTIMES.find((r) => r.name === "Antigravity").preamble).toBe(
-      "On Antigravity, read the [platform mapping](../poteto-mode/references/agy-tools.md), including its per-skill notes, before following this skill.",
-    );
-    expect(RUNTIMES.find((r) => r.name === "OpenCode 2").preamble).toBe(
-      "On OpenCode 2, read the [platform mapping](../poteto-mode/references/opencode-tools.md), including its per-skill notes, before following this skill.",
-    );
-    expect(RUNTIMES.find((r) => r.name === "Vibe").preamble).toBe(
-      "On Vibe, read the [platform mapping](../poteto-mode/references/vibe-tools.md), including its per-skill notes, before following this skill.",
-    );
-    const freehand = RUNTIMES.find((r) => r.id === "freehand");
-    expect(freehand.preamble).toContain("find `poteto-mode` in the skill catalog");
-    for (const skill of [
-      "automate-me", "create-formal-verification-skill", "create-verification-skill", "maintain-formal-verification-skill",
-      "maintain-verification-skill", "recall", "reflect", "setup-pstack", "show-me-your-work",
-    ]) {
-      expect(leads.get(`plugins/pstack/skills/${skill}/SKILL.md`)).toContain(freehand.preamble);
-    }
-    expect(RUNTIMES.find((r) => r.name === "Kimi Code CLI").preamble).toBeNull();
-    expect(pi.preamble).toBeNull();
-    expect(RUNTIMES.find((r) => r.name === "MiniMax Code").preamble).toBeNull();
-    expect(RUNTIMES.find((r) => r.name === "OMP").preamble).toBeNull();
-    expect(RUNTIMES.find((r) => r.name === "Grok Build").preamble).toBeNull();
-    expect(RUNTIMES.find((r) => r.name === "DeepSeek Harness").preamble).toBeNull();
-    expect([...leads.values()].flat().filter((line) => /(?:pi|minimax|dsh)-tools\.md/.test(line))).toEqual([]);
-  });
-
-  test("poteto-mode's Platform Adaptation sentence points at every runtime's mapping in RUNTIMES order", () => {
-    const text = readFileSync(join(repoRoot, "plugins/pstack/skills/poteto-mode/SKILL.md"), "utf8");
-    const pointers = [...text.matchAll(/On ([^,.]+), read \[`references\/([^`]+)`\]/g)].map(([, name, mapping]) => [name, mapping]);
-    expect(pointers).toEqual(RUNTIMES.map((r) => [r.name, r.mapping]));
-  });
-
-  test("a notes table lists its skills in row order and rejects a row without one", () => {
-    const table = (...rows) => ["| Skill | On Pi |", "|-------|-------|", ...rows, "", "after"].join("\n");
-    expect(noteSkills(pi, table("| `how` | fan-out |", "| `teach` | images |"))).toEqual(["how", "teach"]);
-    expect(() => noteSkills(pi, table("| how | fan-out |"))).toThrow("does not start with a backticked skill: | how |");
-    expect(() => noteSkills(codex, "no table\n")).toThrow('"| Skill | On Codex |" table header not found');
-  });
-
 });
 
 describe("effort section", () => {
@@ -589,22 +483,11 @@ describe("effort section", () => {
     expect(existsSync(join(pluginRoot, "effort-agents"))).toBe(false);
   });
 
-  test("the stamped section names every level, the default, and the effort field of Claude Code and Codex", () => {
+  test("the stamped section names every level, the default, and the Agent call's effort field", () => {
     const text = effortSection(["low", "max"], "high");
     for (const level of ["low", "max", "high"]) expect(text).toContain(`\`${level}\``);
-    expect(text).toContain("`effort` on the Claude Code `Agent` call");
-    expect(text).toContain("`reasoning_effort`");
+    expect(text).toContain("`effort` on the `Agent` call");
     expect(text).not.toContain("effort-<level>");
-  });
-
-  test("Codex model and effort fields defer to the platform mapping's schema check", () => {
-    const text = effortSection(["low", "max"], "high");
-    expect(text).toContain("On Codex, pass `model` and `reasoning_effort` only as the platform mapping's schema check allows");
-  });
-
-  test("session effort outside Claude Code defers to the platform mapping", () => {
-    const text = effortSection(["low", "max"], "session");
-    expect(text).toContain("On other runtimes, follow the platform mapping for `session`");
   });
 });
 
@@ -621,7 +504,8 @@ describe("plan, changes, apply", () => {
   const repoCopy = () => {
     const dir = scratch("pstack-generate-");
     cpSync(repoRoot, dir, { recursive: true, filter: (src) => ![".git", "node_modules"].includes(basename(src)) });
-    symlinkSync(join(repoRoot, "node_modules"), join(dir, "node_modules"));
+    // A junction, since Windows lets any user make one; other systems ignore the type.
+    symlinkSync(join(repoRoot, "node_modules"), join(dir, "node_modules"), "junction");
     return dir;
   };
   const snapshot = (dir) => Object.fromEntries(walk(dir).map((path) => [path, readFileSync(path, "utf8")]));
@@ -631,59 +515,6 @@ describe("plan, changes, apply", () => {
 
   test("the working tree is what the plan says", () => {
     expect(changes(repoRoot, plan(repoRoot))).toEqual([]);
-  });
-
-  test("plan rejects a malformed source routing block", () => {
-    const root = repoCopy();
-    const file = "plugins/pstack/hooks/session-start-context.md";
-    const path = join(root, file);
-    writeFileSync(path, readFileSync(path, "utf8").replace("It routes", "This routes"));
-    expect(() => plan(root)).toThrow(`${file}: missing shared routing criteria block to stamp`);
-  });
-
-  test("plan regenerates a newly discovered Build mandate copy", () => {
-    const root = repoCopy();
-    const dir = "plugins/pstack/hooks";
-    const file = `${dir}/session-start-example.md`;
-    const template = readFileSync(join(root, dir, "session-start-agy.md"), "utf8");
-    writeFileSync(join(root, file), template.replace(/^- it involves .+$/m, "- a stale criterion"));
-    const intended = plan(root);
-    expect(changes(root, intended)).toContainEqual({ kind: "write", path: file });
-    expect(intended.files[file]).toBe(template);
-  });
-
-  test("plan rejects a known mandate copy that loses its introductory anchor", () => {
-    const root = repoCopy();
-    const file = "plugins/pstack/hooks/session-start-agy.md";
-    const path = join(root, file);
-    writeFileSync(path, readFileSync(path, "utf8").replace("when a task meets any of these:", "for these tasks:"));
-    expect(() => plan(root)).toThrow(`${file}: missing shared routing criteria block to stamp`);
-  });
-
-  test("the build rejects swapped Vibe and Antigravity install profiles", () => {
-    const root = repoCopy();
-    for (const [id, install] of [["vibe", "agy"], ["agy", "vibe"]]) {
-      const file = join(root, "tools/harnesses", `${id}.mjs`);
-      writeFileSync(file, readFileSync(file, "utf8").replace(`install: "${id}"`, `install: "${install}"`));
-    }
-    const result = spawnSync(process.execPath, [join(root, "tools/generate.mjs"), "--check"], { encoding: "utf8" });
-    expect(result.status).toBe(1);
-    expect(result.stderr).toMatch(/Vibe.*profile "agy".*overlay/);
-  });
-
-  test("a manifestless DSH runtime still gets mapping regions while both manifest loops skip it", () => {
-    const runtime = RUNTIMES.find((row) => row.name === "DeepSeek Harness");
-    expect(runtime.manifest).toBeUndefined();
-    expect(runtime.key).toBeUndefined();
-    const mapped = regions(models).find((region) => region.file === runtime.tools && region.name === "Model names section");
-    expect(mapped).toBeDefined();
-    const intended = plan(repoRoot);
-    expect(intended.files[runtime.tools]).toContain(runtime.modelNames(models));
-    expect(intended.files["plugins/pstack/skills/poteto-mode/SKILL.md"]).toContain("references/dsh-tools.md");
-    expect(Object.hasOwn(intended.files, "undefined")).toBe(false);
-    // plan() exercises VERSIONED_MANIFESTS; problems() exercises the separate
-    // packaging loop. Neither may attempt read(undefined) for a skills-only row.
-    expect(problems(repoRoot)).toEqual([]);
   });
 
   test("plan computes from the sources, repeats itself, and writes nothing", () => {
@@ -848,7 +679,7 @@ describe("plan, changes, apply", () => {
 
   test("plan restores every lead line removed by hand", () => {
     const root = repoCopy();
-    const leadFiles = [...loadLeadLines(root)];
+    const leadFiles = [...loadLeadLines()];
     expect(leadFiles.length).toBeGreaterThan(0);
     for (const [file, lines] of leadFiles) {
       for (const line of lines) {
@@ -863,25 +694,26 @@ describe("plan, changes, apply", () => {
 
   test("plan converges a duplicated lead line, so --check flags the file as stale", () => {
     const root = repoCopy();
-    const file = "plugins/pstack/skills/swarm/SKILL.md";
+    const [file, [lead]] = [...leads][0];
     const original = readFileSync(join(root, file), "utf8");
-    expect(original).toContain(`\n\n${codex.preamble}\n`);
-    writeFileSync(join(root, file), original.replace(`\n\n${codex.preamble}\n`, `\n\n${codex.preamble}\n${codex.preamble}\n`));
+    expect(original).toContain(`\n\n${lead}\n`);
+    writeFileSync(join(root, file), original.replace(`\n\n${lead}\n`, `\n\n${lead}\n${lead}\n`));
     const intended = plan(root);
     expect(intended.files[file]).toBe(original);
     expect(changes(root, intended)).toEqual([{ kind: "write", path: file }]);
   });
 
-  test("two producers on one path compose", () => {
+  test("every stale section of one file is restored", () => {
     const root = repoCopy();
     const skill = "plugins/pstack/skills/swarm/SKILL.md";
     const text = (rel) => readFileSync(join(root, rel), "utf8");
     writeFileSync(
       join(root, skill),
       text(skill)
-        .replace(`\n\n${leads.get(skill)[0]}\n`, "\n")
-        .replace(/^- swarm workers: .*$/m, "- swarm workers: stale"),
+        .replace(/^- swarm workers: .*$/m, "- swarm workers: stale")
+        .replace(/(?<=^## Reasoning effort\n\n).*$/m, "stale"),
     );
+    expect(text(skill).match(/stale$/gm)).toHaveLength(2);
     const { files } = plan(root);
     expect(files[skill]).toBe(readFileSync(join(repoRoot, skill), "utf8"));
   });
@@ -904,23 +736,11 @@ describe("plan, changes, apply", () => {
     expect(changes(root, intended)).toContainEqual({ kind: "write", path: "plugins/pstack/LICENSE" });
   });
 
-  test.each(RUNTIMES.map((runtime) => [runtime.name, runtime]))("a %s per-skill note for a skill that does not exist fails", (_, runtime) => {
-    const root = repoCopy();
-    const tools = join(root, runtime.tools);
-    const markdown = readFileSync(tools, "utf8");
-    const [skill] = noteSkills(runtime, markdown);
-    writeFileSync(tools, markdown.replace(`| \`${skill}\` |`, "| `gone` |"));
-    expect(() => loadLeadLines(root)).toThrow(`${runtime.tools}: per-skill note for "gone", which has no SKILL.md`);
-  });
-
   test("problems reports a lead line in a file that does not own it", () => {
     const root = repoCopy();
-    append(root, "plugins/pstack/skills/tdd/SKILL.md", `\n${codex.preamble}\n`);
-    const codexTools = "plugins/pstack/skills/poteto-mode/references/codex-tools.md";
-    writeFileSync(join(root, codexTools), readFileSync(join(root, codexTools), "utf8").replace(/^\| `why` \|.*\n/m, ""));
+    append(root, "plugins/pstack/skills/tdd/SKILL.md", `\n${[...leads.values()][0][0]}\n`);
     const failures = problems(root).filter((f) => f.startsWith("generator-owned lead lines"));
     expect(failures).toHaveLength(1);
-    expect(failures[0]).toContain("\nplugins/pstack/skills/why/SKILL.md:");
     expect(failures[0]).toContain("\nplugins/pstack/skills/tdd/SKILL.md:");
   });
 
@@ -998,48 +818,6 @@ describe("plan, changes, apply", () => {
     ]);
   });
 
-  test("problems reports a malformed Codex manifest as one failure and still runs the other checks", () => {
-    const root = repoCopy();
-    const manifest = "plugins/pstack/.codex-plugin/plugin.json";
-    append(root, ...STRAY_SLUG);
-    for (const text of [readFileSync(join(root, manifest), "utf8") + "}\n", "null\n"]) {
-      writeFileSync(join(root, manifest), text);
-      expect(problems(root)).toEqual([
-        expect.stringContaining(`${manifest}: `),
-        expect.stringContaining("plugins/pstack/skills/tdd/SKILL.md:"),
-      ]);
-    }
-  });
-
-  test("problems checks the Copilot manifest and the hooks file it names", () => {
-    const root = repoCopy();
-    const manifest = "plugins/pstack/.github/plugin/plugin.json";
-    const hooks = "plugins/pstack/hooks/copilot-hooks.json";
-    writeFileSync(join(root, hooks), readFileSync(join(root, hooks), "utf8").replace("hooks/pre-tool-use.sh", "hooks/gone.sh"));
-    expect(problems(root)).toEqual([expect.stringContaining("hooks/gone.sh does not exist")]);
-    const text = readFileSync(join(root, manifest), "utf8");
-    writeFileSync(join(root, manifest), text.replace('"name": "pstack"', '"name": "other"'));
-    expect(problems(root)).toEqual([
-      expect.stringContaining(`${manifest}: name "other"`),
-      expect.stringContaining("hooks/gone.sh does not exist"),
-    ]);
-  });
-
-  // #265: 0.9.83 shipped this file, and Codex then loaded no plugin hooks.
-  test("problems reports a root plugin.json, and --check exits 1", () => {
-    const root = repoCopy();
-    const manifest = { $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json", name: "pstack" };
-    writeFileSync(join(root, "plugins/pstack/plugin.json"), JSON.stringify(manifest));
-    const failure = "plugins/pstack/plugin.json exists; Codex then skips the hooks .codex-plugin/plugin.json names (#265)";
-    expect(problems(root)).toEqual([
-      expect.stringContaining("plugins/pstack/plugin.json: MiniMax Code reads this manifest instead"),
-      failure,
-    ]);
-    const check = generate(root, "--check");
-    expect(check.status).toBe(1);
-    expect(check.stderr).toContain(`FAIL: ${failure}\n`);
-  });
-
   test("problems reports a hook path that resolves outside the plugin, through .. or through a symlink", () => {
     const root = repoCopy();
     const hooks = "plugins/pstack/hooks/hooks.json";
@@ -1054,6 +832,6 @@ describe("plan, changes, apply", () => {
   });
 
   test("problems reports a root with no plugin directory, down to the last check, and does not throw", () => {
-    expect(problems(scratch("pstack-empty-"))).toContainEqual(expect.stringContaining("plugins/pstack/hooks/hooks.json"));
+    expect(problems(scratch("pstack-empty-"))).toContainEqual(expect.stringMatching(/plugins[\\/]pstack[\\/]hooks[\\/]hooks\.json/));
   });
 });

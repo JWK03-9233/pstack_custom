@@ -38,11 +38,8 @@ jobs:
         with:
           bun-version: "1.4.4"
       - name: Install dependencies
+        id: install-deps
         run: bun install --frozen-lockfile
-      - name: Install the copy of Pi the tests load
-        id: install-pi
-        run: bun install --frozen-lockfile
-        working-directory: plugins
       - name: Check generated files and plugin invariants
         run: bun tools/generate.mjs --check
       # A pull request adds a changes/ fragment and leaves VERSION and the
@@ -64,92 +61,8 @@ jobs:
               bun tools/release.mjs check 'HEAD^1' --no-release ;;
           esac
       - name: Tool and invariant fixture tests
-        if: ${{ !cancelled() && steps.install-pi.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install-deps.outcome == 'success' }}
         run: bun test tests/*.test.mjs
-
-  pi-tests:
-    name: Pi extension tests
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24.22.3"
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.4"
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-      - name: Install the copy of Pi the tests load
-        run: bun install --frozen-lockfile
-        working-directory: plugins
-      - name: Run Pi extension test suite
-        run: bun test tests/pi/
-
-  windows-hooks:
-    name: Windows session hooks
-    runs-on: windows-2025
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.4"
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-      # The runner's first Windows PowerShell launch takes from 2.5 s to over
-      # 10 s, and the run steps above use pwsh, so without this step that cost
-      # lands in the first test. The first ConvertFrom-Json, which the Muse hook
-      # runs on models.json, took 1.5 s to over 10 s in the first Muse test
-      # with a sheet. Paid here, both leave the 10 s timeout to catch a hook
-      # launch that is slow every time.
-      - name: Warm up Windows PowerShell
-        shell: powershell
-        run: "'{}' | ConvertFrom-Json | Out-Null"
-      - name: Test Windows session hooks
-        run: bun test --concurrent --max-concurrency=4 --timeout 10000 tests/session-hook-windows.test.mjs
-        env:
-          PSTACK_REQUIRE_WINDOWS_HOOK: "1"
-      # Pin PSScriptAnalyzer by SHA-256 from its GitHub release archive rather
-      # than pulling unpinned from PSGallery. PSAvoidUsingWriteHost is excluded
-      # because session-start.ps1 intentionally writes exact UTF-8 bytes via
-      # [Console]::Write without an extra newline.
-      - name: Lint PowerShell scripts with PSScriptAnalyzer
-        shell: bash
-        env:
-          PSSA_VERSION: "1.25.0"
-          PSSA_SHA256: 14e634c828eb98efb9f40b2918ba90f139ed5eccdf663a2a747736d996995d60
-          PSSA_ZIP: ${{ runner.temp }}/psscriptanalyzer.zip
-          PSSA_DEST: ${{ runner.temp }}/psscriptanalyzer
-        run: |
-          set -eo pipefail
-          curl --proto '=https' --tlsv1.2 --fail --no-progress-meter --show-error --location \
-            --output "$PSSA_ZIP" \
-            "https://github.com/PowerShell/PSScriptAnalyzer/releases/download/$PSSA_VERSION/PSScriptAnalyzer.$PSSA_VERSION.nupkg"
-          echo "$PSSA_SHA256  $PSSA_ZIP" | sha256sum --check
-          # shellcheck disable=SC2016 # PowerShell expands these, not bash
-          pwsh -NoProfile -NonInteractive -Command '
-            $ErrorActionPreference = "Stop"
-            $ProgressPreference = "SilentlyContinue"
-            Expand-Archive -LiteralPath $env:PSSA_ZIP -DestinationPath $env:PSSA_DEST -Force
-            Import-Module (Join-Path $env:PSSA_DEST "PSScriptAnalyzer.psd1")
-            $files = @(git ls-files "*.ps1")
-            if ($files.Count -eq 0) { throw "No tracked .ps1 files found" }
-            $findings = @(foreach ($file in $files) {
-              [Console]::Error.WriteLine("Analyzing $file")
-              Invoke-ScriptAnalyzer -Path $file -Severity Error,Warning -ExcludeRule PSAvoidUsingWriteHost
-            })
-            if ($findings.Count -gt 0) {
-              $findings | Format-Table -AutoSize RuleName,Severity,ScriptName,Line,Message
-              exit 1
-            }
-          '
 
   windows-worktree-audit:
     name: Windows worktree audit
@@ -164,29 +77,10 @@ jobs:
           bun-version: "1.4.4"
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      - name: Install the copy of Pi the tests load
-        run: bun install --frozen-lockfile
-        working-directory: plugins
       - name: Test sync paths on Windows
         run: bun test tests/sync.test.mjs -t "sync uses repository paths"
       - name: Test the worktree audit
         run: bun test --timeout 30000 tests/worktree-audit.test.mjs
-
-  windows-installer:
-    name: Windows open-pstack installer
-    runs-on: windows-2025
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.4"
-      # The CLI runs under the runner's node, and launches each harness stub
-      # as a .cmd shim through cmd.exe, as npm installs a harness CLI.
-      - name: Test the installer CLI end to end
-        run: bun test tests/installer.test.mjs
 
   forks:
     name: Fork registry
@@ -274,65 +168,6 @@ jobs:
             fi
           done <<< "$changed"
 
-  skills-only:
-    name: Skills-only install
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # Installs this checkout rather than the GitHub URL, so the canary proves
-      # the tree in the PR instead of whatever is on main. One agent target is
-      # enough: the CLI copies the same bytes for every agent, and the
-      # generated job already validated the source tree's links and prose.
-      - name: Install the skills tree with the skills CLI
-        run: |
-          npx --yes --ignore-scripts --before=2026-08-19 skills@1.5.23 add ./plugins/pstack/skills \
-            --skill '*' --agent codex --yes --copy
-      - name: Compare the installed skills tree with the source
-        run: diff -qr plugins/pstack/skills .agents/skills
-
-  pi-types:
-    name: Pi extension types
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.4"
-      # The extension's types and model catalog come from the installed Pi
-      # package, so the checks run against the release users have rather than
-      # a copy in bun.lock. No lockfile: the exact version is pinned, and
-      # --before holds Pi's dependencies to the versions published by that
-      # date, since Pi releases after 1.0.0 ship no npm-shrinkwrap.json. Move
-      # the date with the version. The job has read-only permissions and no
-      # secrets. The copy in plugins/bun.lock, which the tests load the
-      # extension against, is the latest release; this job checks the oldest
-      # one the port supports.
-      - name: Install Pi
-        run: npm install -g --ignore-scripts --before=2026-11-10 @earendil-works/pi-coding-agent@1.5.1 # zizmor: ignore[adhoc-packages]
-      - name: Typecheck the extension against Pi
-        run: bun tools/typecheck-pi.mjs
-      - name: Install test dependencies
-        run: bun install --frozen-lockfile
-      - name: Install the copy of Pi the tests load
-        run: bun install --frozen-lockfile
-        working-directory: plugins
-      - name: Typecheck the extension against the pinned latest Pi
-        run: bun tools/typecheck-pi.mjs
-        env:
-          PI_PACKAGE_DIR: ${{ github.workspace }}/plugins/node_modules/@earendil-works/pi-coding-agent
-      # These checks make no model calls. Missing Pi fails instead of skipping.
-      - name: Check the model catalog, child startup, and slash expansion against Pi
-        run: bun test tests/pi/catalog.test.mjs tests/pi/runtime.test.mjs tests/pi/slash.test.mjs
-        env:
-          PSTACK_PI_REQUIRE_CATALOG: "1"
-          PSTACK_PI_REQUIRE_RUNTIME: "1"
-
   scripts:
     name: Vendored bun tooling
     runs-on: ubuntu-24.04
@@ -377,24 +212,21 @@ jobs:
           bun-version: "1.4.4"
       - name: Install locked dependencies for typecheck
         run: |
-          bun install --frozen-lockfile --cwd plugins
+          bun install --frozen-lockfile
           bun install --frozen-lockfile --cwd plugins/pstack/skills/poteto-mode/scripts
           bun install --frozen-lockfile --cwd plugins/pstack/skills/statechart/scripts
       # Node runs statechart's TypeScript sources via type stripping, which
       # skips typechecking. Run strict tsc (with erasableSyntaxOnly and
       # verbatimModuleSyntax from statechart/scripts/tsconfig.json) using the
-      # locked compiler in poteto-mode/scripts and @types/node in plugins/.
+      # locked compiler in poteto-mode/scripts and @types/node in the root package.
       - name: Typecheck statechart scripts
         run: |
           plugins/pstack/skills/poteto-mode/scripts/node_modules/.bin/tsc \
             --project plugins/pstack/skills/statechart/scripts/tsconfig.json --noEmit
-      - name: Check Node ESM syntax on tools, installer, and runtime entry points
+      - name: Check Node ESM syntax on tools and skill scripts
         run: |
           git ls-files -z -- \
-            ':(glob)installer/**/*.mjs' \
             ':(glob)tools/**/*.mjs' \
-            'plugins/pstack/opencode/*.js' \
-            'plugins/pstack/omp/*.mjs' \
             'plugins/pstack/skills/poteto-mode/scripts/*.mjs' |
             xargs -0 -n1 node --check
 
@@ -677,7 +509,7 @@ jobs:
             --offline --no-progress --include-fragments \
             --exclude-path node_modules --exclude-path .git '**/*.md'
 
-  # macOS differs from ubuntu where the audit, hooks, awk scripts, and installer
+  # macOS differs from ubuntu where the audit, hooks, and shell scripts
   # look: BSD awk/sed/du/readlink, case-insensitive APFS, and /var temp links.
   macos-worktree-audit:
     name: macOS worktree audit
@@ -692,45 +524,16 @@ jobs:
           bun-version: "1.4.4"
       - name: Install dependencies
         run: bun install --frozen-lockfile
-      - name: Install the copy of Pi the tests load
-        run: bun install --frozen-lockfile
-        working-directory: plugins
       # The state census builds submodules, sparse checkouts, and stopped
       # rebases. It runs here and on Linux with the rest of tests/, and has
       # not been run on Windows.
       - name: Test the worktree audit
         run: bun test --timeout 30000 tests/worktree-audit.test.mjs tests/worktree-audit-census.test.mjs
-      - name: Test hooks, awk scripts, and installer on macOS
+      - name: Test hooks and shell scripts on macOS
         run: |
           bun test \
             tests/session-hook.test.mjs \
-            tests/session-hook-off.test.mjs \
-            tests/pre-tool-use.test.mjs \
-            tests/check-sheet.test.mjs \
-            tests/log.test.mjs \
-            tests/installer.test.mjs
-
-  # installer/package.json declares engines.node >= 20, so test the CLI on
-  # Node 20 as well as the runner's default Node.
-  installer-node-floor:
-    name: Installer on Node 20 floor
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "20.20.2"
-          package-manager-cache: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.4"
-      - name: Test open-pstack CLI under Node 20
-        run: |
-          node --version
-          bun test tests/installer.test.mjs
+            tests/log.test.mjs
 
   # lean-live.test.ts skips when LEAN_SYSROOT is unset. Download the exact
   # Lean archive toolchain.ts pins (checksum-verified, cached by SHA-256) and
@@ -807,34 +610,3 @@ jobs:
           SELECT: ${{ matrix.select }}
         run: |
           node --disable-warning=ExperimentalWarning --test "$SELECT" test/lean-live.test.ts
-
-  # Runs everystate, with TLC's flags, over tla/PiScheduler.matrix (safety
-  # invariants, liveness, expected host findings, and reachability witnesses).
-  # No JDK: everystate is one native binary with TLC's exit codes.
-  tla-scheduler:
-    name: TLA+ PiScheduler model
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      EVERYSTATE_VERSION: v0.4.12
-      EVERYSTATE_SHA256: 31bbdb3ccccd7da2bcdcd1c2c76cce58bbf68b64ffe33a5deaa34c038f0795e1
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: "1.4.4"
-      - name: Install everystate
-        run: |
-          archive="$RUNNER_TEMP/everystate-linux-x64.tar.gz"
-          curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --no-progress-meter \
-            --show-error --location --retry 3 --output "$archive" \
-            "https://github.com/mattzcarey/everystate/releases/download/$EVERYSTATE_VERSION/everystate-linux-x64.tar.gz"
-          printf '%s  %s\n' "$EVERYSTATE_SHA256" "$archive" | sha256sum --check
-          mkdir -p "$RUNNER_TEMP/everystate"
-          tar -xzf "$archive" -C "$RUNNER_TEMP/everystate" everystate
-          echo "$RUNNER_TEMP/everystate" >> "$GITHUB_PATH"
-      - name: Verify PiScheduler.matrix with everystate
-        run: |
-          EVERYSTATE=everystate bun tools/check-tla.mjs
