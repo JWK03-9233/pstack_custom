@@ -2,6 +2,10 @@
 
 This file is the release changelog, with one `## <version> - <title>` entry per release, newest first. A pull request adds a `changes/<slug>.md` fragment instead of editing it, and `bun tools/release.mjs fold` writes the fragments into the next entry. The Cursor-to-Claude rewrite rules live in [`tools/substitutions.json`](tools/substitutions.json), and the [sync boundary](CONTRIBUTING.md#the-sync-boundary) in `CONTRIBUTING.md` defines how a change to upstream's skill content is declared.
 
+## 1.0.1 - Claude Code only
+
+This fork now ships to Claude Code only. The builds, manifests, hooks, tool mappings, installer, tests, and CI jobs for every other agent are gone, and the skills no longer open with a "read the platform mapping" line for each of them. The SessionStart hook, model sheet, skills, and subagents work on Claude Code as before. `tools/sync.mjs` still carries Cursor's upstream pstack into Claude Code form.
+
 ## 1.0.0 - Version 1.0.0
 
 This release sets the version to 1.0.0. No skill, agent or installer behavior changed since 0.9.188: the changes since then are to CI and the test setup.
