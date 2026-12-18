@@ -16,6 +16,11 @@ function loadedFiles(...paths) {
     encoding: "utf8",
   });
   const output = result.stdout + result.stderr;
+  // With no match, Bun exits 0 when some loaded test is declared skipped, and
+  // otherwise exits 1 naming the files it searched. A file that fails to load
+  // prints neither "0 fail" nor that message.
+  const searched = output.match(/matched 0 tests\. Searched (\d+) files?/)?.[1];
+  if (searched) return Number(searched);
   expect(result.status, output).toBe(0);
   return Number(output.match(/across (\d+) files?/)?.[1]);
 }

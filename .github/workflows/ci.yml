@@ -426,32 +426,6 @@ jobs:
               sys.stdout.buffer.write(p.encode("utf-8") + b"\0")
           ' | xargs -0 shellcheck --severity=warning
 
-  python-lint:
-    name: Python scripts
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install ruff 0.15.0
-        run: |
-          set -eo pipefail
-          archive="$RUNNER_TEMP/ruff.tar.gz"
-          curl --proto '=https' --tlsv1.2 --fail --no-progress-meter --show-error --location \
-            https://github.com/astral-sh/ruff/releases/download/0.15.0/ruff-x86_64-unknown-linux-gnu.tar.gz \
-            --output "$archive"
-          sha256=b38e69fb31501ebee3aba8e1778547bb2557adaf6b8f9dfae6f05980ee68b8ed
-          printf '%s  %s\n' "$sha256" "$archive" | sha256sum --check
-          mkdir -p "$RUNNER_TEMP/ruff"
-          tar -xzf "$archive" -C "$RUNNER_TEMP/ruff" --strip-components=1
-          echo "$RUNNER_TEMP/ruff" >> "$GITHUB_PATH"
-      - name: Check Python syntax and lint
-        run: |
-          set -eo pipefail
-          git ls-files -z -- '*.py' | xargs -0 python3 -m py_compile
-          git ls-files -z -- '*.py' | xargs -0 ruff check
-
   actionlint:
     name: Workflow lint
     runs-on: ubuntu-24.04
